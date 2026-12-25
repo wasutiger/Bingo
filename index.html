@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>บิงโกกับเพื่อน</title>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#0047b3;--fg:#fff;--card:#f8fbff;--ink:#0b2a5c;--mark:#0047b3;--line:#35629e;--hot:#ffd23f;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#071a3d;--card:#e6eefc;--mark:#1459c7}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px Mitr,sans-serif}
+main{max-width:440px;margin:auto;padding:14px;text-align:center}
+h1{margin:4px;font-size:1.6rem}
+button,input{font:inherit;border:0;border-radius:8px;padding:9px 14px;margin:3px}
+button{background:var(--hot);color:#111;cursor:pointer}
+input{background:var(--card);color:var(--ink);width:10em}
+#ball{font-size:4rem;font-weight:600;line-height:1.3}
+.g{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin:6px 0}
+.g button{margin:0;padding:0;border-radius:0;aspect-ratio:1;background:var(--card);color:var(--ink);font-size:1.25rem}
+.g button.on{background:radial-gradient(circle,var(--mark) 62%,var(--card) 64%);color:#fff}
+#hist{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;font-size:.85rem}
+#hist span{background:var(--card);color:var(--ink);border-radius:9px;min-width:2em}
+#win{color:var(--hot);font-size:1.3rem}
+#cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g input{width:100%;min-width:0;margin:0;padding:0;border-radius:0;aspect-ratio:1;text-align:center;font-size:1rem;background:var(--card);-moz-appearance:textfield;appearance:textfield}
+.g input::-webkit-inner-spin-button{display:none}
+.g button{font-size:1rem}
+main{padding:14px 8px!important}
+h2{font-size:1.1rem}
+#ex{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:.8rem}
+.m{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:4px}
+.m i{aspect-ratio:1;background:var(--card)}
+.m i.on{background:radial-gradient(circle,var(--mark) 60%,var(--card) 65%)}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head><body><main>
+<h1>บิงโกกับเพื่อน</h1>
+<div id="status">กำลังเชื่อมต่อ…</div>
+<div><input id="name" maxlength="20" placeholder="ชื่อของคุณ"><button id="join">บันทึกชื่อ</button></div>
+<div id="ball">–</div>
+<div><button id="draw" hidden>จับเลข</button><button id="new" hidden>เริ่มรอบใหม่</button><button id="host" hidden>ฉันจะเป็นคนจับเลข</button></div>
+<div id="win" aria-live="polite"></div>
+<div id="cards"></div>
+<div><button id="fill">สุ่มเติมช่องว่าง</button><button id="save">บันทึกเลข</button><button id="clear">รีเซ็ตเลข</button></div>
+<button id="bingo">บิงโก!</button>
+<p id="who"></p>
+<div id="hist"></div>
+<p><small>ชนะเมื่อครบแบบใดแบบหนึ่ง: แนวตั้ง แนวนอน แนวทแยง 4 มุม หรือ 4 จุดด้านใน (ช่องกลางฟรี)</small></p>
+<h2>ตัวอย่างการชนะ</h2>
+<div id="ex"></div>
+</main><script>
+// วางค่าจาก Firebase ตรงนี้ (ต้องมี databaseURL)
+const firebaseConfig = {
+  apiKey: "AIzaSyBF4Abtp2Vs-gpuf99bcNjOyPALlHpxG7w",
+  authDomain: "bingo-88880.firebaseapp.com",
+  databaseURL: "https://bingo-88880-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "bingo-88880",
+  appId: "1:110341710556:web:a06a489acc65afeae8ca19"
+};
+</script>
+<script>
+const $=id=>document.getElementById(id);
+[["แนวตั้ง",[3,8,13,18,23]],["แนวนอน",[5,6,7,8,9]],["ทแยงขวา",[4,8,12,16,20]],["ทแยงซ้าย",[0,6,12,18,24]],["4 มุม",[0,4,20,24]],["4 จุดด้านใน",[6,8,16,18]]].forEach(([name,p])=>{
+ const f=document.createElement("div"),g=document.createElement("div");f.textContent=name;g.className="m";
+ for(let i=0;i<25;i++){const c=document.createElement("i");if(p.includes(i))c.className="on";g.append(c)}f.append(g);$("ex").append(f)});
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+let db=null,me=store("bid")||Math.random().toString(36).slice(2);store("bid",me);
+let state={round:1,drawn:[],host:""},players={},marks={},ready=false,busy=false;
+const PAT=[[0,4,20,24],[6,8,16,18],[0,6,12,18,24],[4,8,12,16,20]];
+for(let i=0;i<5;i++)PAT.push([0,1,2,3,4].map(j=>i*5+j),[0,1,2,3,4].map(j=>j*5+i));
+let mine=store("cards");
+if(!mine)mine=[0,1].map(()=>{const c=Array(25).fill("");c[12]=0;return c});
+const valid=c=>c.every((v,i)=>i===12||(Number.isInteger(v)&&v>=1&&v<=70))&&new Set(c).size===25;
+const cardsOf=id=>id===me?mine:(players[id]?.cards||[]);
+const locked=()=>store("lock")===state.round||players[me]?.saved===state.round;
+const myData=bingo=>({name:myName(),bingo,cards:players[me]?.cards||null,saved:players[me]?.saved||0});
+const wins=(c,ok)=>PAT.some(p=>p.every(i=>c[i]===0||ok(c[i])));
+let sig="";
+function render(){
+ const host=!db||state.host===me,d=state.drawn;
+ $("ball").textContent=d.length?d[d.length-1]:"–";
+ $("draw").hidden=$("new").hidden=!host;$("host").hidden=host;
+ $("draw").disabled=d.length>=70;
+ $("status").textContent=!db?"โหมดออฟไลน์: ให้คนเดียวจับเลขแล้วอ่านให้เพื่อนฟัง":host?"คุณเป็นคนจับเลข":state.host?"รอคนจับเลข ("+(players[state.host]?.name||"เพื่อน")+")":"ยังไม่มีคนจับเลข";
+ marks=store("m"+state.round)||{};
+ const edit=!d.length&&!locked();
+ $("save").hidden=$("fill").hidden=$("clear").hidden=!edit;
+ const now=JSON.stringify([edit,state.round,edit?0:[d,marks],mine]);
+ if(now!==sig){sig=now;$("cards").replaceChildren(...mine.map((c,k)=>{const g=document.createElement("div");g.className="g";g.setAttribute("aria-label",k?"ใบขวา":"ใบซ้าย");
+  c.forEach((v,i)=>{const key=k+"-"+i;
+   if(edit&&i!==12){const t=document.createElement("input");t.type="number";t.inputMode="numeric";t.min=1;t.max=70;t.value=v;t.setAttribute("aria-label",(k?"ใบขวา":"ใบซ้าย")+" ช่อง "+(i+1));
+    t.oninput=()=>{c[i]=t.value===""?"":Number(t.value);store("cards",mine);sig=JSON.stringify([true,state.round,0,mine])};g.append(t);return}
+   const b=document.createElement("button");b.textContent=i===12?"ฟรี":v;if(i===12||marks[key])b.className="on";
+   b.onclick=()=>{if(i===12||!d.includes(v))return;marks[key]=!marks[key];store("m"+state.round,marks);render()};g.append(b)});return g}))}
+ $("hist").replaceChildren(...d.map(n=>{const s=document.createElement("span");s.textContent=n;return s}));
+ const list=Object.entries(players);
+ $("who").textContent=list.length?"ผู้เล่น: "+list.map(([,p])=>p.name).join(", "):"";
+ const w=list.filter(([id,p])=>p.bingo===state.round&&cardsOf(id).some(c=>wins(c,n=>d.includes(n))));
+ $("win").textContent=w.length?"บิงโกแล้ว: "+w.map(([,p])=>p.name).join(", "):"";
+}
+async function save(path,data){try{await db.ref("bingo/"+path).set(data);return true}catch(e){$("win").textContent="บันทึกไม่ได้ ตรวจ Rules ใน Firebase แล้วลองใหม่"}}
+async function setState(s){if(busy)return;busy=true;if(db){if(ready)await save("game/state",s)}else{state=s;render()}busy=false}
+$("draw").onclick=()=>{const left=[];for(let n=1;n<=70;n++)if(!state.drawn.includes(n))left.push(n);
+ if(left.length)setState({...state,drawn:[...state.drawn,left[Math.floor(Math.random()*left.length)]]})};
+let armed=false;
+$("new").onclick=()=>{if(!armed){armed=true;$("new").textContent="กดอีกครั้งเพื่อยืนยัน";setTimeout(()=>{armed=false;$("new").textContent="เริ่มรอบใหม่"},3000);return}
+ armed=false;$("new").textContent="เริ่มรอบใหม่";if(!db)store("m"+(state.round+1),{});setState({round:state.round+1,drawn:[],host:state.host})};
+$("save").onclick=async()=>{if(state.drawn.length||locked()||(db&&!ready))return;
+ if(!mine.every(valid)){$("win").textContent="แต่ละใบต้องใส่เลข 1–70 ให้ครบ 24 ช่อง ห้ามซ้ำในใบเดียวกัน";return}
+ const r=state.round;
+ if(db&&!await save("players/"+me,{name:myName(),bingo:0,cards:mine,saved:r}))return;
+ store("lock",r);render();$("win").textContent="บันทึกเลขแล้ว แก้ไขได้อีกครั้งเมื่อเริ่มรอบใหม่"};
+let sure=false;
+$("clear").onclick=()=>{const b=$("clear");if(!sure){sure=true;b.textContent="กดอีกครั้งเพื่อล้าง";setTimeout(()=>{sure=false;b.textContent="รีเซ็ตเลข"},3000);return}
+ sure=false;b.textContent="รีเซ็ตเลข";if(state.drawn.length||locked())return;mine.forEach(c=>c.forEach((v,i)=>{if(i!==12)c[i]=""}));store("cards",mine);render();$("win").textContent="ล้างเลขแล้ว ใส่เลขใหม่แล้วกดบันทึกเลข"};
+$("fill").onclick=()=>{mine.forEach(c=>c.forEach((v,i)=>{if(i===12||v!=="")return;let n;do n=1+Math.floor(Math.random()*70);while(c.includes(n));c[i]=n}));store("cards",mine);render()};
+$("host").onclick=()=>setState({...state,host:me});
+const myName=()=>$("name").value.trim()||"ผู้เล่น "+me.slice(-4);
+$("name").value=store("bname")||"";
+$("join").onclick=()=>{store("bname",myName());$("name").value=myName();if(db)save("players/"+me,myData(players[me]?.bingo||0))};
+$("bingo").onclick=()=>{const d=state.drawn;
+ const ok=(players[me]?.cards||(db?[]:mine)).some((c,k)=>wins(c,n=>(!db||d.includes(n))&&marks[k+"-"+c.indexOf(n)]));
+ if(!ok){$("win").textContent="ยังไม่ครบแบบ ลองตรวจช่องที่ทำเครื่องหมายอีกครั้ง";return}
+ if(db)save("players/"+me,myData(state.round));else $("win").textContent="บิงโก! ขานเลขให้คนจับตรวจได้เลย"};
+(()=>{
+ try{if(firebaseConfig.databaseURL){firebase.initializeApp(firebaseConfig);db=firebase.database()}}catch(e){}
+ render();if(!db)return;
+ const fail=()=>{$("status").textContent="เชื่อมต่อไม่ได้ ตรวจค่า config และ Rules"};
+ db.ref("bingo/game/state").on("value",x=>{const v=x.val()||{};ready=true;state={round:v.round||1,drawn:v.drawn||[],host:v.host||""};render()},fail);
+ db.ref("bingo/players").on("value",x=>{players=x.val()||{};render()},fail);
+})();
+</script></body></html>
